@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tra từ tiếng Trung</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="lib/hanzi-writer.min.js"></script>
+  <link rel="stylesheet" href="taskpane.css" />
+</head>
+<body>
+  <header>
+    <div class="title">汉 Tra từ tiếng Trung</div>
+    <label class="toggle"><input type="checkbox" id="auto" checked /> Tự tra khi bôi đen</label>
+  </header>
+
+  <form id="searchForm">
+    <input id="query" type="text" placeholder="Bôi đen chữ Hán trong tài liệu, hoặc gõ vào đây…" autocomplete="off" />
+    <button type="submit">Tra</button>
+  </form>
+
+  <main id="result">
+    <div class="empty">
+      <div class="big">你好</div>
+      <p>Bôi đen một hoặc nhiều chữ Hán trong tài liệu để xem <b>pinyin</b>, <b>âm Hán Việt</b>, <b>nghĩa</b> và <b>cách viết</b>.</p>
+    </div>
+  </main>
+
+  <footer>
+    Từ điển: <a href="https://github.com/ph0ngp/CVDICT" target="_blank">CVDICT</a> (CC BY-SA 4.0) ·
+    Nét viết: <a href="https://hanziwriter.org" target="_blank">Hanzi Writer</a>
+  </footer>
+  <script src="taskpane.js"></script>
+</body>
+</html>
