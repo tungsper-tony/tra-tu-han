@@ -3,7 +3,8 @@
   "use strict";
 
   const NSHARD = 64;
-  const MAX_CHARS = 60;      // giới hạn độ dài đoạn bôi đen
+  const MAX_CHARS = 60;      // độ dài tối đa để tra từ điển
+  const MAX_TRANSLATE = 1000; // độ dài tối đa để dịch câu
   const MAX_WORD_LEN = 8;    // độ dài từ dài nhất khi tách từ
   const MAX_STROKE_CARDS = 20;
   const HAN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{2FFFF}]/u;
@@ -120,12 +121,13 @@
   let renderToken = 0;
 
   async function lookup(raw) {
-    let text = (raw || "").replace(/\s+/g, " ").trim();
-    if (!text || !HAN.test(text)) return;
-    if ([...text].length > MAX_CHARS) text = [...text].slice(0, MAX_CHARS).join("");
-    if (text === lastQuery) return;
-    lastQuery = text;
-    queryEl.value = text;
+    let full = (raw || "").replace(/\s+/g, " ").trim();
+    if (!full || !HAN.test(full)) return;
+    if ([...full].length > MAX_TRANSLATE) full = [...full].slice(0, MAX_TRANSLATE).join("");
+    if (full === lastQuery) return;
+    lastQuery = full;
+    queryEl.value = full;
+    const text = [...full].length > MAX_CHARS ? [...full].slice(0, MAX_CHARS).join("") : full;
     const token = ++renderToken;
     resultEl.innerHTML = '<div class="loading">Đang tra…</div>';
     let data;
@@ -137,10 +139,10 @@
       return;
     }
     if (token !== renderToken) return;
-    render(text, data);
+    render(text, data, full);
   }
 
-  function render(text, { segs, get }) {
+  function render(text, { segs, get }, full) {
     const pyLine = [], hvLine = [];
     for (const s of segs) {
       if (!s.han) { pyLine.push(s.text.trim()); continue; }
@@ -163,6 +165,20 @@
     // Từ vựng (bỏ trùng)
     const seen = new Set();
     const words = segs.filter((s) => s.han && !seen.has(s.text) && seen.add(s.text));
+
+    // Dịch câu: tự dịch khi có từ 2 từ trở lên, hoặc đoạn dài hơn phần tra từ điển
+    const autoTrans = full !== text || segs.filter((s) => s.han).length > 1;
+    html += `<h3>Dịch câu</h3>
+      <section class="trans" id="trans">
+        ${full !== text ? `<div class="full han">${esc(full)}</div>` : ""}
+        <div class="vi" id="transVi">${autoTrans ? '<span class="muted">Đang dịch…</span>' : ""}</div>
+        <div class="row">
+          ${autoTrans ? "" : '<button class="btn ghost" id="transBtn">🌐 Dịch sang tiếng Việt</button>'}
+          <button class="btn ghost" id="transCopy" style="display:none">📋 Chép bản dịch</button>
+          <span class="src" id="transSrc"></span>
+        </div>
+      </section>`;
+    if (full !== text) html += `<p class="notfound">Phần từ điển và nét viết bên dưới chỉ tra ${MAX_CHARS} ký tự đầu.</p>`;
     html += `<h3>Nghĩa ${words.length > 1 ? `(${words.length} từ)` : ""}</h3>`;
     html += words.map(wordCard).join("");
 
@@ -190,6 +206,9 @@
     if (chars.length > MAX_STROKE_CARDS) html += `<p class="notfound">Chỉ hiện ${MAX_STROKE_CARDS} chữ đầu.</p>`;
 
     resultEl.innerHTML = html;
+    const doTrans = () => showTranslation(full);
+    if (autoTrans) doTrans();
+    else $("#transBtn").onclick = doTrans;
     $("#copyPy").onclick = () => navigator.clipboard && navigator.clipboard.writeText(pyLine.join(" "));
     setupWriters(chars.slice(0, MAX_STROKE_CARDS));
   }
@@ -280,6 +299,54 @@
         setTimeout(() => w.animateCharacter(), 300 + i * 900);
       } catch (_) { /* bỏ qua */ }
     });
+  }
+
+  /* ---------- Dịch câu (Google Dịch, dự phòng MyMemory) ---------- */
+  const transCache = new Map();
+  async function googleTranslate(t) {
+    const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=vi&dt=t&q=" + encodeURIComponent(t);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("google " + r.status);
+    const j = await r.json();
+    const out = (j[0] || []).map((x) => x[0]).join("");
+    if (!out) throw new Error("google empty");
+    return { text: out, src: "Google Dịch" };
+  }
+  async function myMemoryTranslate(t) {
+    const url = "https://api.mymemory.translated.net/get?langpair=zh-CN|vi&q=" + encodeURIComponent(t.slice(0, 450));
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("mymemory " + r.status);
+    const j = await r.json();
+    const out = j && j.responseData && j.responseData.translatedText;
+    if (!out || j.responseStatus !== 200) throw new Error("mymemory empty");
+    return { text: out, src: "MyMemory" };
+  }
+  function translate(t) {
+    if (!transCache.has(t)) {
+      const p = googleTranslate(t).catch(() => myMemoryTranslate(t));
+      p.catch(() => transCache.delete(t));
+      transCache.set(t, p);
+    }
+    return transCache.get(t);
+  }
+  async function showTranslation(t) {
+    const token = renderToken;
+    const vi = $("#transVi"), btn = $("#transBtn");
+    if (btn) btn.style.display = "none";
+    if (vi) vi.innerHTML = '<span class="muted">Đang dịch…</span>';
+    try {
+      const res = await translate(t);
+      if (token !== renderToken) return;
+      $("#transVi").textContent = res.text;
+      $("#transSrc").textContent = "Dịch máy: " + res.src;
+      const c = $("#transCopy");
+      c.style.display = "";
+      c.onclick = () => navigator.clipboard && navigator.clipboard.writeText(res.text);
+    } catch (_) {
+      if (token !== renderToken) return;
+      $("#transVi").innerHTML = '<span class="muted">Không dịch được (kiểm tra kết nối mạng).</span>';
+      if (btn) { btn.style.display = ""; btn.textContent = "🔁 Thử lại"; }
+    }
   }
 
   /* ---------- Phát âm ---------- */

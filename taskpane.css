@@ -65,3 +65,10 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 footer { font-size: 11px; color: var(--muted); padding: 8px 12px; border-top: 1px solid var(--line); }
 footer a { color: var(--muted); }
 .reading .variant { color: var(--muted); font-size: 13px; }
+
+.trans { background: var(--accent); border: 1px solid #f3d6cf; border-radius: 10px; padding: 10px 12px; margin-bottom: 4px; }
+.trans .full { font-size: 18px; margin-bottom: 6px; color: #444; }
+.trans .vi { font-size: 15px; line-height: 1.5; min-height: 1em; }
+.trans .row { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.trans .src { font-size: 11px; color: var(--muted); margin-left: auto; }
+.muted { color: var(--muted); font-style: italic; }
